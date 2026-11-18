@@ -23,7 +23,7 @@ public sealed partial class CharacterViewerPlugin
         public string Subtitle;
         public Sprite Sprite;
         public Rectangle SourceRect;
-        public Vector2 Origin;
+        public Vector2 RelativeOrigin;
         public float Scale = 1.0f;
         public bool InheritSourceRect;
         public bool InheritOrigin;
@@ -31,28 +31,37 @@ public sealed partial class CharacterViewerPlugin
         public ContentXElement SourceElement;
 
         public string Tooltip =>
-            $"{Title}\nFile: {Path.GetFileName(FilePath)}\nRect: {SourceRect.X}, {SourceRect.Y}, {SourceRect.Width}, {SourceRect.Height}{(InheritSourceRect ? " (inherited)" : string.Empty)}\nOrigin: {Origin.X:0.##}, {Origin.Y:0.##}{(InheritOrigin ? " (inherited)" : string.Empty)}\nScale: {Scale:0.###}";
+            TextWithVariables(
+                "tooltip.spriteentry",
+                "[title]\\nFile: [file]\\nRect: [rect][inheritedrect]\\nOrigin: [origin][inheritedorigin]\\nScale: [scale]",
+                ("[title]", Title),
+                ("[file]", Path.GetFileName(FilePath)),
+                ("[rect]", $"{SourceRect.X}, {SourceRect.Y}, {SourceRect.Width}, {SourceRect.Height}"),
+                ("[inheritedrect]", InheritSourceRect ? Text("suffix.inherited", " (inherited)").Value : string.Empty),
+                ("[origin]", $"{RelativeOrigin.X:0.####}, {RelativeOrigin.Y:0.####}"),
+                ("[inheritedorigin]", InheritOrigin ? Text("suffix.inherited", " (inherited)").Value : string.Empty),
+                ("[scale]", $"{Scale:0.###}")).Value;
     }
 
     private void CreateBodySpriteWindow()
     {
-        GUILayoutGroup content = CreateFloatingWindow("Body Sprite", new Point(470, 380), new Point(300, 275), out bodySpriteWindow);
-        bodySpriteInfoList = CreateSpritePreviewPanel(content, "Body Sprites", bodySpritePreviewZoom, value => bodySpritePreviewZoom = value);
+        GUILayoutGroup content = CreateFloatingWindow(WindowTitleBodySprite, new Point(470, 380), new Point(300, 275), out bodySpriteWindow);
+        bodySpriteInfoList = CreateSpritePreviewPanel(content, Text("spritepanel.bodysprites", "Body Sprites"), bodySpritePreviewZoom, value => bodySpritePreviewZoom = value);
     }
 
     private void CreateHeadSpriteWindow()
     {
-        GUILayoutGroup content = CreateFloatingWindow("Head Sprite", new Point(470, 380), new Point(300, 305), out headSpriteWindow);
-        headSpriteInfoList = CreateSpritePreviewPanel(content, "Head Sprites", headSpritePreviewZoom, value => headSpritePreviewZoom = value);
+        GUILayoutGroup content = CreateFloatingWindow(WindowTitleHeadSprite, new Point(470, 380), new Point(300, 305), out headSpriteWindow);
+        headSpriteInfoList = CreateSpritePreviewPanel(content, Text("spritepanel.headsprites", "Head Sprites"), headSpritePreviewZoom, value => headSpritePreviewZoom = value);
     }
 
     private void CreateClothingSpriteWindow()
     {
-        GUILayoutGroup content = CreateFloatingWindow("Clothing Sprite", new Point(470, 400), new Point(300, 335), out clothingSpriteWindow);
-        clothingSpriteInfoList = CreateSpritePreviewPanel(content, "Clothing Sprites", clothingSpritePreviewZoom, value => clothingSpritePreviewZoom = value);
+        GUILayoutGroup content = CreateFloatingWindow(WindowTitleClothingSprite, new Point(470, 400), new Point(300, 335), out clothingSpriteWindow);
+        clothingSpriteInfoList = CreateSpritePreviewPanel(content, Text("spritepanel.clothingsprites", "Clothing Sprites"), clothingSpritePreviewZoom, value => clothingSpritePreviewZoom = value);
     }
 
-    private GUIListBox CreateSpritePreviewPanel(GUILayoutGroup content, string label, float zoom, Action<float> setZoom)
+    private GUIListBox CreateSpritePreviewPanel(GUILayoutGroup content, LocalizedString label, float zoom, Action<float> setZoom)
     {
         var panel = new GUIFrame(new RectTransform(Vector2.One, content.RectTransform), style: null);
         panel.RectTransform.MinSize = new Point(0, GUI.IntScale(334));
@@ -69,7 +78,7 @@ public sealed partial class CharacterViewerPlugin
         }, style: null);
         var zoomLabel = new GUITextBlock(
             new RectTransform(new Vector2(0.22f, 1.0f), zoomRow.RectTransform, Anchor.CenterLeft),
-            $"Zoom: {(int)(zoom * 100)}%",
+            FormatZoomText(zoom),
             font: GUIStyle.SmallFont,
             textAlignment: Alignment.CenterLeft)
         {
@@ -92,7 +101,7 @@ public sealed partial class CharacterViewerPlugin
         {
             float newZoom = scrollBar.BarScrollValue;
             setZoom(newZoom);
-            zoomLabel.Text = $"Zoom: {(int)(newZoom * 100)}%";
+            zoomLabel.Text = FormatZoomText(newZoom);
             UpdateAllViewerSpriteInfo();
             return true;
         };
@@ -124,7 +133,7 @@ public sealed partial class CharacterViewerPlugin
             UpdateSpriteListVerticalScrollBar(list);
         };
         var horizontalScrollBar = new GUIScrollBar(
-            new RectTransform(new Vector2(1.0f, 0.0f), panelLayout.RectTransform, Anchor.TopLeft, Pivot.TopLeft)
+            new RectTransform(new Vector2(1.0f, 0.0f), panel.RectTransform, Anchor.BottomLeft, Pivot.BottomLeft)
             {
                 MinSize = new Point(0, GUI.IntScale(18)),
                 MaxSize = new Point(int.MaxValue, GUI.IntScale(18))
@@ -134,7 +143,8 @@ public sealed partial class CharacterViewerPlugin
         {
             Range = new Vector2(0.0f, 1.0f),
             Visible = false,
-            Enabled = false
+            Enabled = false,
+            IgnoreLayoutGroups = true
         };
         horizontalScrollBar.OnMoved = (scrollBar, _) =>
         {
@@ -147,6 +157,11 @@ public sealed partial class CharacterViewerPlugin
         spriteHorizontalScrollBars[list] = horizontalScrollBar;
         spriteHorizontalScrollOffsets[list] = 0.0f;
         return list;
+    }
+
+    private static LocalizedString FormatZoomText(float zoom)
+    {
+        return TextWithVariables("label.zoom", "Zoom: [percent]%", ("[percent]", ((int)(zoom * 100)).ToString()));
     }
 
     private void UpdateAllViewerSpriteInfo()
@@ -167,7 +182,7 @@ public sealed partial class CharacterViewerPlugin
             if (limb?.ActiveSprite == null || limb.type == LimbType.Head) { continue; }
             entries.Add(CreateSpriteEntry(limb.type.ToString(), string.Empty, limb.ActiveSprite));
         }
-        PopulateSpritePreviewList(bodySpriteInfoList, entries, bodySpritePreviewZoom, "No body sprites available.");
+        PopulateSpritePreviewList(bodySpriteInfoList, entries, bodySpritePreviewZoom, Text("message.nobodysprites", "No body sprites available.").Value);
     }
 
     private void UpdateHeadSpriteInfo()
@@ -178,7 +193,7 @@ public sealed partial class CharacterViewerPlugin
         Character character = CurrentCharacter;
         if (character?.Info?.HeadSprite != null)
         {
-            entries.Add(CreateSpriteEntry("Head", $"tags {string.Join(", ", character.Info.Head.Preset.TagSet.Select(static tag => tag.Value))}", character.Info.HeadSprite));
+            entries.Add(CreateSpriteEntry(Text("spriteentry.head", "Head").Value, TextWithVariables("spriteentry.tags", "tags [tags]", ("[tags]", string.Join(", ", character.Info.Head.Preset.TagSet.Select(static tag => tag.Value)))).Value, character.Info.HeadSprite));
         }
 
         Limb head = character?.AnimController?.GetLimb(LimbType.Head);
@@ -186,11 +201,11 @@ public sealed partial class CharacterViewerPlugin
         {
             foreach (WearableSprite wearableSprite in head.OtherWearables.Where(static w => w?.Sprite != null))
             {
-                entries.Add(CreateSpriteEntry($"{wearableSprite.Type} / Head", wearableSprite.Limb.ToString(), wearableSprite, head, character));
+                entries.Add(CreateSpriteEntry($"{wearableSprite.Type} / {Text("spriteentry.head", "Head").Value}", wearableSprite.Limb.ToString(), wearableSprite, head, character));
             }
         }
 
-        PopulateSpritePreviewList(headSpriteInfoList, entries, headSpritePreviewZoom, "No head sprites available.");
+        PopulateSpritePreviewList(headSpriteInfoList, entries, headSpritePreviewZoom, Text("message.noheadsprites", "No head sprites available.").Value);
     }
 
     private void UpdateClothingSpriteInfo()
@@ -200,7 +215,7 @@ public sealed partial class CharacterViewerPlugin
             clothingSpriteInfoList,
             GetSelectedClothingSpriteEntries(),
             clothingSpritePreviewZoom,
-            selectedClothingPrefab == null ? "No clothing selected." : "Selected clothing has no visible sprites.");
+            selectedClothingPrefab == null ? Text("message.noclothingselected", NoClothingSelectedText).Value : Text("message.novisiblesprites", "Selected clothing has no visible sprites.").Value);
     }
 
     private List<ViewerSpriteEntry> GetSelectedClothingSpriteEntries()
@@ -239,7 +254,7 @@ public sealed partial class CharacterViewerPlugin
             Subtitle = subtitle,
             Sprite = sprite,
             SourceRect = sprite.SourceRect,
-            Origin = sprite.Origin,
+            RelativeOrigin = sprite.RelativeOrigin,
             Scale = scale,
             FilePath = sprite.FilePath.Value
         };
@@ -248,6 +263,7 @@ public sealed partial class CharacterViewerPlugin
     private void PopulateSpritePreviewList(GUIListBox list, IReadOnlyList<ViewerSpriteEntry> entries, float zoom, string emptyText)
     {
         list.ClearChildren();
+        int bottomPadding = GetSpritePreviewBottomPadding();
         if (entries.None())
         {
             new GUITextBlock(new RectTransform(new Point(0, GUI.IntScale(24)), list.Content.RectTransform, Anchor.TopLeft, Pivot.TopLeft), emptyText, font: GUIStyle.SmallFont)
@@ -255,7 +271,7 @@ public sealed partial class CharacterViewerPlugin
                 CanBeFocused = false
             };
             spriteCanvasWidths[list] = 0;
-            spriteCanvasHeights[list] = GUI.IntScale(24);
+            spriteCanvasHeights[list] = GUI.IntScale(24) + bottomPadding;
             spriteHorizontalScrollOffsets[list] = 0.0f;
             UpdateSpriteHorizontalScrollBar(list);
             RequestSpriteListScrollReset(list);
@@ -276,10 +292,12 @@ public sealed partial class CharacterViewerPlugin
             y += fileLabelHeight + (int)(textureHeight * zoom) + padding;
         }
 
-        int canvasHeight = Math.Max(y, GUI.IntScale(24));
+        int canvasHeight = Math.Max(y + bottomPadding, GUI.IntScale(24));
+        bool allowPreviewSelection = list == clothingSpriteInfoList;
         new GUICustomComponent(
-            new RectTransform(new Point(width, canvasHeight), list.Content.RectTransform, Anchor.TopLeft, Pivot.TopLeft),
-            onDraw: (spriteBatch, component) => DrawSpritePreviewCanvas(spriteBatch, component, entries, zoom, GetSpriteHorizontalScrollOffset(list)))
+            new RectTransform(new Point(width, canvasHeight), list.Content.RectTransform, Anchor.TopLeft, Pivot.TopLeft, isFixedSize: true),
+            onDraw: (spriteBatch, component) => DrawSpritePreviewCanvas(spriteBatch, component, entries, zoom, GetSpriteHorizontalScrollOffset(list)),
+            onUpdate: (_, component) => UpdateSpritePreviewSelection(component, entries, zoom, GetSpriteHorizontalScrollOffset(list), allowPreviewSelection))
         {
             CanBeFocused = true,
             HideElementsOutsideFrame = false
@@ -289,6 +307,11 @@ public sealed partial class CharacterViewerPlugin
         UpdateSpriteHorizontalScrollBar(list);
         RequestSpriteListScrollReset(list);
         UpdateSpriteListVerticalScrollBar(list);
+    }
+
+    private static int GetSpritePreviewBottomPadding()
+    {
+        return GUI.IntScale(30);
     }
 
     private void RequestSpriteListScrollReset(GUIListBox list)
@@ -340,6 +363,50 @@ public sealed partial class CharacterViewerPlugin
         scrollBar.BarScrollValue = needsHorizontalScroll ? offset : 0.0f;
     }
 
+    private void UpdateSpritePreviewSelection(GUICustomComponent component, IReadOnlyList<ViewerSpriteEntry> entries, float zoom, float horizontalOffset, bool allowPreviewSelection)
+    {
+        if (!allowPreviewSelection || !PlayerInput.PrimaryMouseButtonClicked()) { return; }
+        ViewerSpriteEntry hoveredEntry = GetHoveredSpritePreviewEntry(component, entries, zoom, horizontalOffset);
+        if (hoveredEntry?.SourceElement == null) { return; }
+        SelectWearableSpriteFromPreview(hoveredEntry.SourceElement);
+    }
+
+    private ViewerSpriteEntry GetHoveredSpritePreviewEntry(GUICustomComponent component, IReadOnlyList<ViewerSpriteEntry> entries, float zoom, float horizontalOffset)
+    {
+        int padding = GUI.IntScale(8);
+        int fileLabelHeight = GUI.IntScale(16);
+        int y = component.Rect.Y;
+        int x = component.Rect.X - (int)horizontalOffset;
+        Point mousePos = PlayerInput.MousePosition.ToPoint();
+
+        foreach (var group in entries.GroupBy(static entry => entry.FilePath))
+        {
+            ViewerSpriteEntry first = group.First();
+            Texture2D texture = first.Sprite.Texture;
+            if (texture == null) { continue; }
+
+            y += fileLabelHeight;
+            Rectangle sheetRect = new Rectangle(x + padding, y, (int)(texture.Width * zoom), (int)(texture.Height * zoom));
+            foreach (ViewerSpriteEntry entry in group)
+            {
+                Rectangle source = entry.SourceRect;
+                Rectangle dest = new Rectangle(
+                    sheetRect.X + (int)(source.X * zoom),
+                    sheetRect.Y + (int)(source.Y * zoom),
+                    Math.Max(1, (int)(source.Width * zoom)),
+                    Math.Max(1, (int)(source.Height * zoom)));
+                if (dest.Contains(mousePos))
+                {
+                    return entry;
+                }
+            }
+
+            y += sheetRect.Height + padding;
+        }
+
+        return null;
+    }
+
     private void DrawSpritePreviewCanvas(SpriteBatch spriteBatch, GUICustomComponent component, IReadOnlyList<ViewerSpriteEntry> entries, float zoom, float horizontalOffset)
     {
         int padding = GUI.IntScale(8);
@@ -378,10 +445,6 @@ public sealed partial class CharacterViewerPlugin
                 if (dest.Contains(mousePos))
                 {
                     tooltip = entry.Tooltip;
-                    if (PlayerInput.PrimaryMouseButtonClicked())
-                    {
-                        SelectWearableSpriteFromPreview(entry.SourceElement);
-                    }
                 }
             }
 
@@ -391,7 +454,7 @@ public sealed partial class CharacterViewerPlugin
         component.ToolTip = string.Empty;
         if (!string.IsNullOrEmpty(tooltip))
         {
-            GUIComponent.DrawToolTip(spriteBatch, tooltip, PlayerInput.MousePosition + new Vector2(GUI.IntScale(20), GUI.IntScale(20)));
+            spritePreviewTooltip = tooltip;
         }
     }
 
@@ -418,7 +481,7 @@ public sealed partial class CharacterViewerPlugin
 
         if (wearableSprite.InheritOrigin)
         {
-            entry.Origin = activeSprite.Origin;
+            entry.RelativeOrigin = activeSprite.RelativeOrigin;
         }
     }
 }
