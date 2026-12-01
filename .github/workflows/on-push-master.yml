@@ -16,6 +16,9 @@ jobs:
       target: ${{ github.event.ref }}
 
   publish-release:
+    # Creating the release/tag needs write access; this repo's default token is read-only.
+    permissions:
+      contents: write
     uses: ./.github/workflows/publish-release.yml
     with:
       target: ${{ github.event.ref }}
