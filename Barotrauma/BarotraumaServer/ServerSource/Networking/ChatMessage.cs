@@ -8,6 +8,17 @@ namespace Barotrauma.Networking
 {
     partial class ChatMessage
     {
+        private static string SanitizeText(Client client, string text)
+        {
+            if (!client.HasPermission(ClientPermissions.SpamImmunity))
+            {
+                // Prevent clients without spam immunity from being able to use RichString features
+                text = text.Replace('‖', ' ');
+            }
+
+            return text;
+        }
+
         public static void ServerRead(IReadMessage msg, Client c)
         {
             c.KickAFKTimer = 0.0f;
@@ -40,6 +51,19 @@ namespace Barotrauma.Networking
                 orderTargetType = orderMessageInfo.TargetType;
                 wallSectionIndex = orderMessageInfo.WallSectionIndex;
                 var orderPrefab = orderMessageInfo.OrderPrefab ?? OrderPrefab.Prefabs[orderMessageInfo.OrderIdentifier];
+
+                // Don't allow clients to issue hidden orders, otherwise a modified client could abuse a hidden order, such as the
+                // escapehandcuffs order that makes bots hostile
+                if (orderPrefab.Hidden)
+                {
+                    GameServer.Log($"Client \"{GameServer.ClientLogName(c)}\" attempted to issue a hidden order \"{orderPrefab.Identifier}\".", ServerLog.MessageType.Error);
+                    if (NetIdUtils.IdMoreRecent(ID, c.LastSentChatMsgID)) 
+                    { 
+                        c.LastSentChatMsgID = ID; 
+                    }
+                    return;
+                }
+
                 Identifier orderOption = orderMessageInfo.OrderOption;
                 if (orderOption.IsEmpty)
                 {
@@ -69,8 +93,7 @@ namespace Barotrauma.Networking
                 txt = msg.ReadString() ?? "";
             }
 
-            // Sanitize incoming text message from client so they can't use RichString features
-            txt = txt.Replace('‖', ' ');
+            txt = SanitizeText(c, txt);
 
             if (!NetIdUtils.IdMoreRecent(ID, c.LastSentChatMsgID)) { return; }
 
