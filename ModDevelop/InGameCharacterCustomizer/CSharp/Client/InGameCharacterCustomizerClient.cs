@@ -340,7 +340,12 @@ public sealed class InGameCharacterCustomizerClient : IAssemblyPlugin, IEventSer
             }
         };
 
-        customizationMenu = new CharacterInfo.AppearanceCustomizationMenu(previewInfo, customizationMenuHost);
+        customizationMenu = new CharacterInfo.AppearanceCustomizationMenu(previewInfo, customizationMenuHost)
+        {
+            // Vanilla invokes this with ?.Invoke, but Flexible Appearance Menu calls it directly
+            // from its RecreateFrameContents override, which crashes if it's left null.
+            OnHeadSwitch = _ => EnsureCustomColorButtons()
+        };
         EnsureCustomColorButtons();
     }
 
