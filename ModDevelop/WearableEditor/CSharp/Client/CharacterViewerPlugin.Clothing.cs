@@ -22,14 +22,13 @@ public sealed partial class CharacterViewerPlugin
     {
         GUILayoutGroup content = CreateFloatingWindow(WindowTitleClothingManager, new Point(470, 250), new Point(300, 15), out clothingWindow);
 
-        searchBox = new GUITextBox(new RectTransform(new Vector2(1.0f, 0.08f), content.RectTransform), searchText, style: "GUITextBox")
+        searchBox = new GUITextBox(new RectTransform(new Vector2(1.0f, 0.08f), content.RectTransform), searchText, style: "GUITextBox");
+        // OnTextChangedDelegate was a LuaCs-only helper and is gone in 1.15; the vanilla event works on every build.
+        searchBox.OnTextChanged += (_, text) =>
         {
-            OnTextChangedDelegate = (_, text) =>
-            {
-                searchText = text ?? string.Empty;
-                PopulateClothingDropDown();
-                return true;
-            }
+            searchText = text ?? string.Empty;
+            PopulateClothingDropDown();
+            return true;
         };
 
         clothingDropDown = new GUIDropDown(new RectTransform(new Vector2(1.0f, 0.09f), content.RectTransform), Text("dropdown.selectclothing", "Select clothing"));

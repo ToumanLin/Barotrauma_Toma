@@ -279,12 +279,12 @@ public sealed partial class CharacterViewerPlugin
         string value = element.GetAttributeString(attribute, defaultValue) ?? "";
         var input = new GUITextBox(new RectTransform(new Vector2(0.64f, 1.0f), row.RectTransform), value, style: "GUITextBox")
         {
-            Font = GUIStyle.SmallFont,
-            OnTextChangedDelegate = (_, text) =>
-            {
-                onChanged(text ?? "");
-                return true;
-            }
+            Font = GUIStyle.SmallFont
+        };
+        input.OnTextChanged += (_, text) =>
+        {
+            onChanged(text ?? "");
+            return true;
         };
     }
 
