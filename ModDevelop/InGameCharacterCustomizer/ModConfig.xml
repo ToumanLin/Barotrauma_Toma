@@ -7,6 +7,5 @@
   <Assembly Folder="%ModDir%/CSharp/Server"
             IsScript="true"
             Target="Server"
-            FriendlyName="InGameCharacterCustomizer.Server"
-            UseInternalAccessName="true" />
+            FriendlyName="InGameCharacterCustomizer.Server" />
 </ModConfig>
